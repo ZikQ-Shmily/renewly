@@ -1,4 +1,5 @@
 import merchantCatalog from "./merchant-icons.json" with { type: "json" };
+import { googleAppIcons } from "../../shared/google-app-icons.js";
 
 export const maxUploadBytes = 64 * 1024;
 const rasterData = /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
@@ -46,20 +47,33 @@ export function merchantName(value: string) {
 
 const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
+export function merchantAliasPattern(aliases: readonly string[]) {
+  const patterns = aliases.flatMap(alias => {
+    const normalized = merchantName(alias);
+    if (!normalized) return [];
+    // Short aliases (CC, AK, etc.) only match the complete merchant field.
+    if (normalized.length <= 2) return [`^${escapeRegex(normalized)}$`];
+    const words = alias.normalize("NFKC").trim().split(/\s+/).map(escapeRegex).join("\\s*");
+    return [`(?:^|[^a-z0-9])${words}(?=$|[^a-z0-9])`];
+  });
+  return new RegExp(patterns.join("|") || "(?!)", "i");
+}
+
 export const merchantIconPresets: IconPreset[] = merchantCatalog.map(merchant => ({
   key: merchant.key,
   label: merchant.label,
   domains: merchant.domains,
-  // Short aliases (CC, AK, etc.) only match the complete merchant field.
-  names: new RegExp(merchant.aliases.map(alias => {
-    const name = merchantName(alias);
-    return name.length <= 2 ? `^${escapeRegex(name)}$` : `(?:^|[^a-z0-9])${escapeRegex(name)}(?=$|[^a-z0-9])`;
-  }).join("|"), "i"),
+  names: merchantAliasPattern(merchant.aliases),
   color: "currentColor",
   image: { light: merchant.light, dark: merchant.dark },
 }));
 
-const allIconPresets: readonly IconPreset[] = [...appIconPresets, ...merchantIconPresets];
+const allIconPresets: readonly IconPreset[] = [
+  ...appIconPresets,
+  ...merchantIconPresets,
+  ...googleAppIcons.map(preset => ({ ...preset, names: merchantAliasPattern(preset.aliases) })),
+];
+const googleIconKeys = new Set(googleAppIcons.map(preset => preset.key));
 export const builtinIconPresets = allIconPresets;
 
 function websiteUrl(website: string) {
@@ -73,9 +87,15 @@ function websiteUrl(website: string) {
 
 export function matchedAppIcon(name: string, website: string, catalog: readonly IconPreset[] = allIconPresets): IconPreset | undefined {
   const host = websiteUrl(website)?.hostname.toLowerCase().replace(/\.$/, "");
+  const fullName = name.normalize("NFKC");
+  const compactName = merchantName(name);
+  const matchesDomain = (preset: IconPreset) => !!host && preset.domains.some(domain => host === domain || host.endsWith(`.${domain}`));
+  const matchesName = (preset: IconPreset) => preset.names.test(fullName) || preset.names.test(compactName);
   const active = catalog.filter(preset => preset.enabled !== false);
-  const byDomain = host && active.find(preset => preset.domains.some(domain => host === domain || host.endsWith(`.${domain}`)));
-  return byDomain || active.find(preset => preset.names.test(name.normalize("NFKC")) || preset.names.test(merchantName(name)));
+  // Keep existing matches for custom merchants and subscriptions using Google billing URLs.
+  const existing = active.filter(preset => !googleIconKeys.has(preset.key));
+  return existing.find(matchesDomain) ?? existing.find(matchesName)
+    ?? active.find(preset => matchesDomain(preset) || matchesName(preset));
 }
 
 /** Only attempt merchant favicons in the browser; never proxy arbitrary URLs. */
