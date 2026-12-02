@@ -24,6 +24,30 @@ test("app icons match real brand domains and recognizable names without domain s
   assert.equal(matchedAppIcon("notional costs", ""), undefined);
 });
 
+test("bundled Google marks stay distinct and retain their original image colors", () => {
+  assert.equal(matchedAppIcon("200 GB", "https://one.google.com/about/")?.key, "google-one");
+  assert.equal(matchedAppIcon("Google One Premium", "https://payments.google.com/")?.key, "google-one");
+  assert.equal(matchedAppIcon("谷歌 One 2 TB", "")?.key, "google-one");
+  assert.equal(matchedAppIcon("谷歌", "")?.key, "google");
+  assert.equal(matchedAppIcon("我的账户", "https://www.google.com/")?.key, "google");
+  assert.equal(matchedAppIcon("YouTube Premium", "https://payments.google.com/")?.key, "youtube");
+  assert.equal(matchedAppIcon("私人账户", "https://one.google.com.example.org/"), undefined);
+  for (const [key, src] of [["google-one", "google-one.png"], ["google", "google.svg"]] as const) {
+    const chosen = resolveAppIcon("YouTube", "https://www.youtube.com/", key).preset;
+    assert.deepEqual(chosen?.categories, ["app"]);
+    assert.deepEqual(chosen?.image, { light: `/app-icons/${src}`, dark: `/app-icons/${src}` });
+    const bytes = readFileSync(new URL(`../client/public/app-icons/${src}`, import.meta.url));
+    assert.ok(bytes.length < 10_000, src);
+    if (src.endsWith(".png")) {
+      assert.equal(bytes.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
+    } else {
+      const svg = bytes.toString("utf8");
+      assert.match(svg, /<svg\b/);
+      assert.doesNotMatch(svg.replace(/\bxlink:href="data:image\/png;base64,[A-Za-z0-9+/=]+"/g, ""), /<script|<foreignObject|\bon[a-z]+\s*=|\bhref\s*=/i);
+    }
+  }
+});
+
 test("merchant favicon fallback stays on a public HTTPS origin and discards paths and query strings", () => {
   assert.equal(appFaviconUrl("https://subscriptions.example.com/manage?account=private"), "https://subscriptions.example.com/favicon.ico");
   for (const url of [

@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { builtinIconPresets, merchantName, type IconPreset } from "./app-icons.js";
+import { builtinIconPresets, merchantAliasPattern, merchantName, type IconPreset } from "./app-icons.js";
 
 export interface MerchantCatalogEntry {
   key: string;
@@ -16,14 +16,10 @@ export interface MerchantCatalogEntry {
   customized: boolean;
 }
 
-const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 export function merchantPreset(entry: MerchantCatalogEntry): IconPreset {
-  const aliases = [...new Set([entry.label, ...entry.aliases].map(merchantName).filter(Boolean))];
   return {
     key: entry.key, label: entry.label, domains: entry.domains, enabled: entry.enabled, website: entry.website, aliases: entry.aliases, categories: entry.categories,
-    names: new RegExp(aliases.map(name => name.length <= 2
-      ? `^${escapeRegex(name)}$`
-      : `(?:^|[^a-z0-9])${escapeRegex(name)}(?=$|[^a-z0-9])`).join("|"), "i"),
+    names: merchantAliasPattern([entry.label, ...entry.aliases]),
     color: entry.color,
     image: entry.icon ? { light: entry.icon, dark: entry.icon } : entry.image,
   };
