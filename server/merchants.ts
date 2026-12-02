@@ -5,6 +5,7 @@ import { z } from "zod";
 import type { DB } from "./db.js";
 import merchantCatalog from "../client/src/merchant-icons.json" with { type: "json" };
 import merchantWebsites from "../client/src/merchant-websites.json" with { type: "json" };
+import { googleAppIcons } from "../shared/google-app-icons.js";
 
 export type MerchantCategory = "cloud" | "app" | "domain";
 export interface MerchantCatalogEntry {
@@ -186,6 +187,7 @@ const domainCatalog = [
   { key: "merchant-godaddy", label: "GoDaddy", website: "https://www.godaddy.com/", domains: ["godaddy.com"], aliases: ["GoDaddy"], categories: ["domain"] as MerchantCategory[] },
 ];
 const builtinCatalog: MerchantCatalogEntry[] = [
+  ...googleAppIcons.map(entry => complete({ ...entry, categories: [...entry.categories], icon: "", enabled: true, builtin: true, customized: false })),
   ...domainCatalog.map(({ image, ...entry }) => complete({ ...entry, icon: "", ...(image ? { image: { light: image, dark: image } } : {}), color: "currentColor", enabled: true, builtin: true, customized: false })),
   ...appCatalog.map(entry => complete({ ...entry, categories: ["app"], website: `https://${entry.domains[0]}/`, icon: "", ...(appBrandImages[entry.key] ? { image: { light: appBrandImages[entry.key], dark: appBrandImages[entry.key] } } : {}), enabled: true, builtin: true, customized: false })),
   ...merchantCatalog.map(entry => complete({ key: entry.key, label: entry.label, categories: ["merchant-infuse", "merchant-netease-cloud-music"].includes(entry.key) ? ["app"] : ["merchant-tencent", "merchant-aliyun"].includes(entry.key) ? ["cloud", "domain"] : ["cloud"], domains: [...entry.domains], aliases: [...entry.aliases], website: entry.domains.length ? `https://${entry.domains[0]}/` : (merchantWebsites as Record<string, string>)[entry.key] || "", color: "currentColor", image: { light: entry.light, dark: entry.dark }, icon: "", enabled: true, builtin: true, customized: false })),
