@@ -5,6 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openDatabase, migrate, type DB } from "../server/db.js";
 import { createMerchant, isMerchantIcon, listMerchants, MerchantError, merchantCreateSchema, normalizeMerchantDomain, resetMerchant, updateMerchant } from "../server/merchants.js";
+import { matchedAppIcon } from "../client/src/app-icons.js";
+import { merchantPreset, merchantWebsiteForName } from "../client/src/merchant-catalog.js";
 
 const png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
 function fixture() {
@@ -62,6 +64,33 @@ test("merchant catalog preserves existing app keys, colors and aliases and all b
     assert.ok(resetMerchant(db, "iqiyi").image?.light.startsWith("data:image/png;base64,"));
     catalog[0]!.domains.push("mutated.example.com");
     assert.ok(!listMerchants(db)[0]!.domains.includes("mutated.example.com"));
+  } finally { db.close(); }
+});
+
+test("Google and Google One are editable built-ins in the live App catalog", () => {
+  const db = fixture();
+  try {
+    const entries = listMerchants(db);
+    const catalog = entries.map(merchantPreset);
+    for (const [key, name, website, src] of [
+      ["google-one", "Google One", "https://one.google.com/", "/app-icons/google-one.png"],
+      ["google", "Google", "https://www.google.com/", "/app-icons/google.svg"],
+    ]) {
+      const entry = entries.find(item => item.key === key);
+      assert.equal(entry?.builtin, true);
+      assert.deepEqual(entry?.categories, ["app"]);
+      assert.deepEqual(entry?.image, { light: src, dark: src });
+      assert.equal(merchantWebsiteForName(name, catalog, "app"), website);
+      assert.equal(merchantWebsiteForName(name, catalog, "cloud"), "");
+    }
+    assert.equal(matchedAppIcon("200 GB", "https://one.google.com/about/", catalog)?.key, "google-one");
+    assert.equal(matchedAppIcon("Google One 2 TB", "", catalog)?.key, "google-one");
+    assert.equal(matchedAppIcon("YouTube Premium", "https://payments.google.com/", catalog)?.key, "youtube");
+    const oldGoogle = merchantPreset({ ...entries.find(item => item.key === "google")!, key: "merchant-custom-google", builtin: false, icon: png });
+    assert.equal(matchedAppIcon("Google", "https://www.google.com/", [...catalog, oldGoogle]), oldGoogle);
+    const custom = updateMerchant(db, "google-one", { icon: png });
+    assert.equal(merchantPreset(custom).image?.dark, png);
+    assert.equal(resetMerchant(db, "google-one").image?.dark, "/app-icons/google-one.png");
   } finally { db.close(); }
 });
 
